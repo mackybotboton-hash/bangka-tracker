@@ -122,12 +122,26 @@ function tripTotals(t) {
   return { sales, expenses, crew, net: sales - expenses - crew };
 }
 
+function capitalTotal(c) {
+  return c.total != null && c.total !== '' ? num(c.total) : num(c.qty) * num(c.unitCost);
+}
+
+function capitalQtyMeta(c) {
+  const q = num(c.qty);
+  const u = (c.unit || '').trim();
+  const uc = num(c.unitCost);
+  const qStr = q ? q.toLocaleString('en-PH', { maximumFractionDigits: 2 }) + (u ? ' ' + esc(u) : '') : '';
+  if (uc > 0 && (q !== 1 || u)) return `${qStr} × ${peso(uc)}`;
+  if (q && (q !== 1 || u)) return qStr;
+  return '';
+}
+
 function stats(boatId) {
   const match = x => boatId === 'all' || x.boatId === boatId;
   const capital = state.capital.filter(match);
   const trips = state.trips.filter(match);
 
-  const invested = sum(capital, c => num(c.qty) * num(c.unitCost));
+  const invested = sum(capital, capitalTotal);
   let sales = 0, expenses = 0, crew = 0, fuel = 0;
   const fish = {};
   trips.forEach(t => {
@@ -310,19 +324,19 @@ function capitalView() {
       const items = groups[cat].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       return `
         <div class="list">
-          <div class="group-head"><span>${esc(cat)}</span><span>${peso(sum(items, c => num(c.qty) * num(c.unitCost)))}</span></div>
+          <div class="group-head"><span>${esc(cat)}</span><span>${peso(sum(items, capitalTotal))}</span></div>
           ${items.map(c => `
             <div class="item" data-action="edit-capital" data-id="${c.id}">
               <div>
                 <div class="title">${esc(c.name)}</div>
                 <div class="meta">${[
                   isAll() ? esc(boatName(c.boatId)) : '',
-                  num(c.qty) !== 1 ? `${+num(c.qty).toFixed(2)} × ${peso(num(c.unitCost))}` : '',
+                  capitalQtyMeta(c),
                   fmtDate(c.date),
                   c.note ? esc(c.note) : ''
                 ].filter(Boolean).join(' · ')}</div>
               </div>
-              <div class="amount">${peso(num(c.qty) * num(c.unitCost))}</div>
+              <div class="amount">${peso(capitalTotal(c))}</div>
             </div>`).join('')}
         </div>`;
     }).join('')}
@@ -437,7 +451,8 @@ function sheetHead(title) {
 
 function capitalForm(id) {
   const c = id ? state.capital.find(x => x.id === id) : null;
-  const v = c || { boatId: defaultBoatId(), date: today(), name: '', category: CATEGORIES[0], qty: 1, unitCost: '', note: '' };
+  const v = c || { boatId: defaultBoatId(), date: today(), name: '', category: CATEGORIES[0], qty: 1, unit: '', unitCost: '', total: '', note: '' };
+  const curTotal = c ? capitalTotal(c) : '';
   openSheet(`
     ${sheetHead(c ? 'Edit item' : 'Add capital item')}
     <form id="capitalForm" data-id="${c ? c.id : ''}">
@@ -448,9 +463,17 @@ function capitalForm(id) {
       <select name="category">${CATEGORIES.map(k => `<option ${k === v.category ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="row">
         <div><label>Quantity</label><input name="qty" type="number" inputmode="decimal" step="any" min="0" value="${esc(v.qty)}"></div>
-        <div><label>Price each (₱) *</label><input name="unitCost" type="number" inputmode="decimal" step="any" min="0" value="${esc(v.unitCost)}" required></div>
+        <div><label>Unit (optional)</label><input name="unit" value="${esc(v.unit || '')}" placeholder="pcs, mh, m, kg" list="unitList"></div>
       </div>
-      <div class="summary"><div class="r total"><span>Total</span><span id="capTotal">${peso(num(v.qty) * num(v.unitCost))}</span></div></div>
+      <datalist id="unitList">
+        <option value="pcs"><option value="mh"><option value="m"><option value="kg"><option value="roll"><option value="bundle"><option value="L"><option value="gal"><option value="set">
+      </datalist>
+      <div class="row">
+        <div><label>Unit price ₱ (optional)</label><input name="unitCost" type="number" inputmode="decimal" step="any" min="0" value="${esc(v.unitCost || '')}" placeholder="Optional"></div>
+        <div><label>Total amount ₱ *</label><input name="total" type="number" inputmode="decimal" step="any" min="0" value="${esc(curTotal)}" placeholder="Amount on receipt" required></div>
+      </div>
+      <div class="muted small" style="margin-top:4px">Enter Qty × Unit price to auto-compute, or type Total amount directly.</div>
+      <div class="summary"><div class="r total"><span>Total</span><span id="capTotal">${peso(num(curTotal))}</span></div></div>
       <label>Date bought</label>
       <input name="date" type="date" value="${esc(v.date)}">
       <label>Note (optional)</label>
@@ -464,17 +487,22 @@ function capitalForm(id) {
 
 function saveCapital(form) {
   const f = new FormData(form);
+  const qty = num(f.get('qty')) || 1;
+  const unitCost = num(f.get('unitCost'));
+  const total = num(f.get('total')) || (unitCost > 0 ? Math.round(qty * unitCost * 100) / 100 : 0);
   const item = {
     boatId: f.get('boatId'),
     name: String(f.get('name')).trim(),
     category: f.get('category'),
-    qty: num(f.get('qty')) || 1,
-    unitCost: num(f.get('unitCost')),
+    qty,
+    unit: String(f.get('unit') || '').trim(),
+    unitCost: unitCost || '',
+    total,
     date: f.get('date') || today(),
     note: String(f.get('note') || '').trim()
   };
   if (!item.name) return toast('Please enter the item name');
-  if (item.unitCost <= 0) return toast('Please enter the price');
+  if (item.total <= 0) return toast('Please enter the total amount');
   const id = form.dataset.id;
   if (id) {
     Object.assign(state.capital.find(x => x.id === id), item);
@@ -767,7 +795,7 @@ function csvCell(v) {
 
 function exportCSV() {
   const rows = [['Type', 'Boat', 'Date', 'Category / Fish / Crew', 'Item', 'Kilo', 'Qty', 'Price', 'Amount', 'Note']];
-  state.capital.forEach(c => rows.push(['Capital', boatName(c.boatId), c.date, c.category, c.name, '', c.qty, c.unitCost, num(c.qty) * num(c.unitCost), c.note]));
+  state.capital.forEach(c => rows.push(['Capital', boatName(c.boatId), c.date, c.category, c.name, '', c.unit ? `${c.qty} ${c.unit}` : c.qty, c.unitCost || '', capitalTotal(c), c.note]));
   state.trips.forEach(t => {
     (t.expenses || []).forEach(e => rows.push(['Trip expense', boatName(t.boatId), t.date, '', e.name, '', '', '', -num(e.amount), t.note]));
     (t.sales || []).forEach(s => rows.push(['Fish sale', boatName(t.boatId), t.date, s.fish, '', s.kg, '', s.price, num(s.amount), t.note]));
@@ -886,7 +914,17 @@ document.addEventListener('input', e => {
   }
   if (e.target.closest('#capitalForm')) {
     const f = e.target.form.elements;
-    $('#capTotal').textContent = peso(num(f.namedItem('qty').value) * num(f.namedItem('unitCost').value));
+    const qtyEl = f.namedItem('qty');
+    const ucEl = f.namedItem('unitCost');
+    const totEl = f.namedItem('total');
+    if (e.target === qtyEl || e.target === ucEl) {
+      if (num(qtyEl.value) > 0 && num(ucEl.value) > 0) {
+        totEl.value = String(Math.round(num(qtyEl.value) * num(ucEl.value) * 100) / 100);
+      }
+    } else if (e.target === totEl) {
+      ucEl.value = '';
+    }
+    $('#capTotal').textContent = peso(num(totEl.value));
   }
 });
 
