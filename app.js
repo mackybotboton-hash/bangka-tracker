@@ -10,6 +10,7 @@ let state = loadState();
 let currentTab = 'home';
 let draft = null;          // trip being edited in the form
 let installPrompt = null;  // Android "Add to Home screen" event
+let capFilter = { cat: 'all', q: '' };
 
 /* ---------------- Storage ---------------- */
 
@@ -298,6 +299,64 @@ function tripItem(t) {
     </div>`;
 }
 
+function filteredCapital(allItems) {
+  const q = capFilter.q.trim().toLowerCase();
+  return allItems.filter(c => {
+    if (capFilter.cat !== 'all' && c.category !== capFilter.cat) return false;
+    if (q) {
+      const hay = `${c.name || ''} ${c.note || ''} ${c.category || ''} ${c.unit || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function capitalHeroHTML(allItems, items) {
+  const filtered = capFilter.cat !== 'all' || capFilter.q.trim() !== '';
+  const totalAll = sum(allItems, capitalTotal);
+  const totalShown = sum(items, capitalTotal);
+  const label = filtered
+    ? `${capFilter.cat !== 'all' ? esc(capFilter.cat) : 'Search'} (${items.length} item${items.length !== 1 ? 's' : ''})`
+    : `Total capital (${allItems.length} item${allItems.length !== 1 ? 's' : ''})`;
+  return `
+    <div class="label">${label}</div>
+    <div class="big">${peso(totalShown)}</div>
+    ${filtered ? `<div class="sub">of ${peso(totalAll)} total capital</div>` : ''}`;
+}
+
+function capitalListHTML(items) {
+  if (!items.length) {
+    return `
+      <div class="empty"><i class="ic ic-search" aria-hidden="true"></i>
+        <p>No matching items found.</p>
+        <button type="button" class="btn light small" data-action="clear-cap-filter">Clear filter</button>
+      </div>`;
+  }
+  const groups = {};
+  items.forEach(c => { (groups[c.category] = groups[c.category] || []).push(c); });
+  const order = [...CATEGORIES, ...Object.keys(groups).filter(k => !CATEGORIES.includes(k))];
+  return order.filter(k => groups[k]).map(cat => {
+    const list = groups[cat].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    return `
+      <div class="list">
+        <div class="group-head"><span>${esc(cat)}</span><span>${peso(sum(list, capitalTotal))}</span></div>
+        ${list.map(c => `
+          <div class="item" data-action="edit-capital" data-id="${c.id}">
+            <div>
+              <div class="title">${esc(c.name)}</div>
+              <div class="meta">${[
+                isAll() ? esc(boatName(c.boatId)) : '',
+                capitalQtyMeta(c),
+                fmtDate(c.date),
+                c.note ? esc(c.note) : ''
+              ].filter(Boolean).join(' · ')}</div>
+            </div>
+            <div class="amount">${peso(capitalTotal(c))}</div>
+          </div>`).join('')}
+      </div>`;
+  }).join('');
+}
+
 function capitalView() {
   const s = stats(state.activeBoatId);
   if (!s.capital.length) {
@@ -309,38 +368,52 @@ function capitalView() {
       <button class="btn block" data-action="add-capital"><i class="ic ic-plus"></i> Add Item</button>`;
   }
 
-  const groups = {};
-  s.capital.forEach(c => { (groups[c.category] = groups[c.category] || []).push(c); });
-  const order = [...CATEGORIES, ...Object.keys(groups).filter(k => !CATEGORIES.includes(k))];
+  const usedCats = [...new Set(s.capital.map(c => c.category))];
+  const catOrder = [...CATEGORIES.filter(k => usedCats.includes(k)), ...usedCats.filter(k => !CATEGORIES.includes(k))];
+  if (capFilter.cat !== 'all' && !usedCats.includes(capFilter.cat)) capFilter.cat = 'all';
+
+  const items = filteredCapital(s.capital);
 
   return `
     <h2>Capital / Starting costs</h2>
-    <div class="card hero">
-      <div class="label">Total capital (${s.capital.length} item${s.capital.length > 1 ? 's' : ''})</div>
-      <div class="big">${peso(s.invested)}</div>
-    </div>
+    <div class="card hero" id="capHero">${capitalHeroHTML(s.capital, items)}</div>
     <button class="btn block" data-action="add-capital" style="margin-bottom:12px"><i class="ic ic-plus"></i> Add Item</button>
-    ${order.filter(k => groups[k]).map(cat => {
-      const items = groups[cat].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      return `
-        <div class="list">
-          <div class="group-head"><span>${esc(cat)}</span><span>${peso(sum(items, capitalTotal))}</span></div>
-          ${items.map(c => `
-            <div class="item" data-action="edit-capital" data-id="${c.id}">
-              <div>
-                <div class="title">${esc(c.name)}</div>
-                <div class="meta">${[
-                  isAll() ? esc(boatName(c.boatId)) : '',
-                  capitalQtyMeta(c),
-                  fmtDate(c.date),
-                  c.note ? esc(c.note) : ''
-                ].filter(Boolean).join(' · ')}</div>
-              </div>
-              <div class="amount">${peso(capitalTotal(c))}</div>
-            </div>`).join('')}
-        </div>`;
-    }).join('')}
+
+    <div class="search-box">
+      <i class="ic ic-search" aria-hidden="true"></i>
+      <input type="search" id="capSearch" value="${esc(capFilter.q)}" placeholder="Search item name or note…" aria-label="Search capital items">
+      ${capFilter.q ? `<button type="button" class="search-clear" data-action="clear-cap-search" aria-label="Clear search"><i class="ic ic-close"></i></button>` : ''}
+    </div>
+
+    ${catOrder.length > 1 ? `
+      <div class="chips" style="margin-bottom:12px">
+        <button type="button" class="chip ${capFilter.cat === 'all' ? 'active' : ''}" data-action="cap-cat" data-cat="all">All</button>
+        ${catOrder.map(cat => `<button type="button" class="chip ${capFilter.cat === cat ? 'active' : ''}" data-action="cap-cat" data-cat="${esc(cat)}">${esc(cat)}</button>`).join('')}
+      </div>` : ''}
+
+    <div id="capResults">${capitalListHTML(items)}</div>
   `;
+}
+
+function updateCapitalResults() {
+  const s = stats(state.activeBoatId);
+  const items = filteredCapital(s.capital);
+  const hero = $('#capHero');
+  const res = $('#capResults');
+  if (hero) hero.innerHTML = capitalHeroHTML(s.capital, items);
+  if (res) {
+    res.classList.add('instant');
+    res.innerHTML = capitalListHTML(items);
+  }
+  const box = $('.search-box');
+  if (box) {
+    const existing = box.querySelector('.search-clear');
+    if (capFilter.q && !existing) {
+      box.insertAdjacentHTML('beforeend', `<button type="button" class="search-clear" data-action="clear-cap-search" aria-label="Clear search"><i class="ic ic-close"></i></button>`);
+    } else if (!capFilter.q && existing) {
+      existing.remove();
+    }
+  }
 }
 
 function tripsView() {
@@ -837,6 +910,22 @@ document.addEventListener('click', e => {
         fn();
       }
       break;
+    case 'cap-cat':
+      capFilter.cat = el.dataset.cat;
+      document.querySelectorAll('[data-action="cap-cat"]').forEach(b => b.classList.toggle('active', b.dataset.cat === capFilter.cat));
+      updateCapitalResults();
+      break;
+    case 'clear-cap-search': {
+      capFilter.q = '';
+      const inp = $('#capSearch');
+      if (inp) { inp.value = ''; inp.focus(); }
+      updateCapitalResults();
+      break;
+    }
+    case 'clear-cap-filter':
+      capFilter = { cat: 'all', q: '' };
+      render();
+      break;
     case 'close': closeSheet(); break;
     case 'add-capital': capitalForm(); break;
     case 'edit-capital': capitalForm(id); break;
@@ -909,6 +998,11 @@ function focusLast(list, key) {
 }
 
 document.addEventListener('input', e => {
+  if (e.target.id === 'capSearch') {
+    capFilter.q = e.target.value;
+    updateCapitalResults();
+    return;
+  }
   if (e.target.closest('#sheetPanel') && draft && (e.target.dataset.list || e.target.dataset.field)) {
     onTripInput(e.target);
   }

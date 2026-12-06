@@ -557,6 +557,43 @@ input::placeholder, textarea::placeholder { color: #a3afba; }
 .chip:active { background: var(--blue-light); transform: scale(.94); }
 .chip.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 
+/* Search box */
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.search-box .ic-search {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search-box input {
+  padding-left: 38px;
+  padding-right: 38px;
+}
+.search-box .search-clear {
+  position: absolute;
+  right: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.search-box .search-clear:active { background: var(--blue-light); }
+
+/* Filter results: huwag ulitin ang stagger animation habang nagta-type */
+#capResults.instant .item,
+#capResults.instant .list { animation: none; }
+
 /* Trip form: huwag ulitin ang entrance animation tuwing nagdadagdag/nagbubura ng row */
 .sheet-panel.rerender .section,
 .sheet-panel.rerender .line { animation: none; }
