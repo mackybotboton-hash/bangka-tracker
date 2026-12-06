@@ -11,6 +11,7 @@ let currentTab = 'home';
 let draft = null;          // trip being edited in the form
 let installPrompt = null;  // Android "Add to Home screen" event
 let capFilter = { cat: 'all', q: '' };
+let tripFilter = 'all'; // 'all' | 'pending' | 'done'
 
 /* ---------------- Storage ---------------- */
 
@@ -280,8 +281,18 @@ function sortTrips(a, b) {
   return (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
 }
 
+function tripStatus(t) {
+  const hasSales = (t.sales || []).some(s => num(s.amount) > 0);
+  const hasCrew = (t.crewPay || []).some(c => num(c.amount) > 0);
+  if (hasSales && hasCrew) return { done: true, label: 'Done' };
+  if (!hasSales && !hasCrew) return { done: false, label: 'Needs sales & crew' };
+  if (!hasSales) return { done: false, label: 'Needs sales' };
+  return { done: false, label: 'Needs crew pay' };
+}
+
 function tripItem(t) {
   const tt = tripTotals(t);
+  const st = tripStatus(t);
   const fishNames = [...new Set((t.sales || []).map(s => (s.fish || '').trim()).filter(Boolean))];
   const meta = [
     isAll() ? esc(boatName(t.boatId)) : '',
@@ -292,7 +303,10 @@ function tripItem(t) {
   return `
     <div class="item" data-action="edit-trip" data-id="${t.id}">
       <div>
-        <div class="title"><i class="ic ic-calendar"></i> ${fmtDate(t.date)}</div>
+        <div class="title">
+          <i class="ic ic-calendar" aria-hidden="true"></i> ${fmtDate(t.date)}
+          <span class="badge ${st.done ? 'done' : 'pending'}">${st.label}</span>
+        </div>
         <div class="meta">${meta}</div>
       </div>
       <div class="amount ${tt.net >= 0 ? 'pos' : 'neg'}">${tt.net >= 0 ? '+' : ''}${peso(tt.net)}</div>
@@ -427,8 +441,16 @@ function tripsView() {
       <button class="btn green block" data-action="add-trip"><i class="ic ic-plus"></i> New Trip</button>`;
   }
 
+  const pendingCount = s.trips.filter(t => !tripStatus(t).done).length;
+  const doneCount = s.trips.length - pendingCount;
+  const shown = s.trips.filter(t => {
+    if (tripFilter === 'pending') return !tripStatus(t).done;
+    if (tripFilter === 'done') return tripStatus(t).done;
+    return true;
+  });
+
   const months = {};
-  [...s.trips].sort(sortTrips).forEach(t => {
+  [...shown].sort(sortTrips).forEach(t => {
     const ym = (t.date || '0000-00').slice(0, 7);
     (months[ym] = months[ym] || []).push(t);
   });
@@ -436,7 +458,14 @@ function tripsView() {
   return `
     <h2>Fishing trips</h2>
     <button class="btn green block" data-action="add-trip" style="margin-bottom:12px"><i class="ic ic-plus"></i> New Trip</button>
-    ${Object.keys(months).sort().reverse().map(ym => {
+
+    <div class="chips" style="margin-bottom:12px">
+      <button type="button" class="chip ${tripFilter === 'all' ? 'active' : ''}" data-action="trip-filter" data-filter="all">All (${s.trips.length})</button>
+      <button type="button" class="chip ${tripFilter === 'pending' ? 'active' : ''}" data-action="trip-filter" data-filter="pending">Pending (${pendingCount})</button>
+      <button type="button" class="chip ${tripFilter === 'done' ? 'active' : ''}" data-action="trip-filter" data-filter="done">Completed (${doneCount})</button>
+    </div>
+
+    ${shown.length ? Object.keys(months).sort().reverse().map(ym => {
       const list = months[ym];
       const tot = list.reduce((a, t) => {
         const x = tripTotals(t);
@@ -450,7 +479,11 @@ function tripsView() {
           </div>
           ${list.map(tripItem).join('')}
         </div>`;
-    }).join('')}
+    }).join('') : `
+      <div class="empty"><i class="ic ic-check" aria-hidden="true"></i>
+        <p>${tripFilter === 'pending' ? 'All trips are completed!' : 'No completed trips yet.'}</p>
+        <button type="button" class="btn light small" data-action="trip-filter" data-filter="all">Show all trips</button>
+      </div>`}
   `;
 }
 
@@ -601,6 +634,7 @@ function tripForm(id) {
     sales: [{ fish: '', kg: '', price: '', amount: '' }],
     crewPay: []
   };
+  if (!draft.sales.length) draft.sales.push({ fish: '', kg: '', price: '', amount: '' });
   draft.splitPct = draft.splitPct || 50;
   renderTripForm();
 }
@@ -909,6 +943,10 @@ document.addEventListener('click', e => {
         clearTimeout(toast._t);
         fn();
       }
+      break;
+    case 'trip-filter':
+      tripFilter = el.dataset.filter;
+      render();
       break;
     case 'cap-cat':
       capFilter.cat = el.dataset.cat;

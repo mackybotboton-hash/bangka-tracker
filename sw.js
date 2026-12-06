@@ -1,5 +1,5 @@
 /* Offline support: caches the app files so it works without internet */
-const CACHE = 'bangka-tracker-v5';
+const CACHE = 'bangka-tracker-v6';
 const FILES = [
   './',
   './index.html',
