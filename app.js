@@ -1,4 +1,4 @@
-/* Bangka Tracker - offline expense & income tracker for fishing boats */
+/* Pamboat Tracker - offline expense & income tracker for fishing boats */
 'use strict';
 
 const STORE_KEY = 'bangka-tracker-v1';
@@ -20,7 +20,7 @@ function uid() {
 }
 
 function freshState() {
-  const boat = { id: uid(), name: 'Bangka 1', crew: [] };
+  const boat = { id: uid(), name: 'Pamboat 1', crew: [] };
   return { version: 1, boats: [boat], activeBoatId: boat.id, capital: [], trips: [] };
 }
 
@@ -525,7 +525,7 @@ function moreView() {
     <button class="btn danger block" data-action="reset"><i class="ic ic-trash"></i> Delete ALL data</button>
 
     <p class="muted small" style="text-align:center;margin-top:24px">
-      Bangka Tracker · works offline · ${state.capital.length} capital items · ${state.trips.length} trips
+      Pamboat Tracker · works offline · ${state.capital.length} capital items · ${state.trips.length} trips
     </p>
   `;
 }
@@ -829,7 +829,7 @@ function boatForm(id) {
     ${sheetHead(b ? 'Edit boat' : 'Add boat')}
     <form id="boatForm" data-id="${b ? b.id : ''}">
       <label>Boat name *</label>
-      <input name="name" value="${esc(b ? b.name : 'Bangka ' + (state.boats.length + 1))}" required>
+      <input name="name" value="${esc(b ? b.name : 'Pamboat ' + (state.boats.length + 1))}" required>
       <label>Crew names (one per line)</label>
       <textarea name="crew" rows="4" placeholder="Juan&#10;Pedro&#10;Carlo">${esc(b && b.crew ? b.crew.join('\n') : '')}</textarea>
       <div style="height:14px"></div>
@@ -873,7 +873,7 @@ function download(filename, content, type) {
 }
 
 function exportJSON() {
-  download(`bangka-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  download(`pamboat-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
   toast('Backup saved to Downloads');
 }
 
@@ -889,7 +889,7 @@ function importJSON(file) {
       render();
       toast('Backup restored!');
     } catch (e) {
-      alert('This file is not a valid Bangka Tracker backup.');
+      alert('This file is not a valid Pamboat Tracker backup.');
     }
   };
   reader.readAsText(file);
@@ -909,7 +909,7 @@ function exportCSV() {
     (t.crewPay || []).forEach(c => rows.push(['Crew pay', boatName(t.boatId), t.date, c.name, '', '', '', '', -num(c.amount), t.note]));
   });
   // BOM so Excel reads ₱ and special characters correctly
-  download(`bangka-records-${today()}.csv`, '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+  download(`pamboat-records-${today()}.csv`, '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
   toast('CSV saved to Downloads');
 }
 

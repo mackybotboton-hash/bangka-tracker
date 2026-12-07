@@ -1,6 +1,6 @@
 {
-  "name": "Bangka Tracker",
-  "short_name": "Bangka",
+  "name": "Pamboat Tracker",
+  "short_name": "Pamboat",
   "description": "Offline expense and income tracker for fishing boats",
   "start_url": "./index.html",
   "scope": "./",

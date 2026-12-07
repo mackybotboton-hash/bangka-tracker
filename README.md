@@ -1,4 +1,4 @@
-# ⛵ Bangka Tracker
+# ⛵ Pamboat Tracker
 
 An offline app for tracking a fishing boat's **starting costs (capital)**, the **expenses of each trip** (gasoline, diesel, ice, food), the **fish sold**, and **crew pay**. It shows how much of the capital you have already recovered.
 
